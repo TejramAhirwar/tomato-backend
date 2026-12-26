@@ -1,0 +1,44 @@
+package com.tomato.tomato_backend.controller;
+import com.tomato.tomato_backend.model.*;
+import com.tomato.tomato_backend.repository.*;
+import com.tomato.tomato_backend.service.JwtUtil;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.bind.annotation.*;
+import java.util.*;
+@RestController @RequestMapping("/api/eval")
+public class EvalController {
+    private final AppUserRepository users; private final JwtUtil jwt;
+    @Value("${app.eval-enabled:true}") private boolean enabled;
+    public EvalController(AppUserRepository u, JwtUtil j){users=u;jwt=j;}
+
+    @PostMapping("/actors")
+    public Map<String,Object> actors(@RequestBody Map<String,Object> body){
+        if(!enabled) throw new RuntimeException("FORBIDDEN");
+        int riders=((Number)body.getOrDefault("riders",0)).intValue();
+        int rests=((Number)body.getOrDefault("restaurants",0)).intValue();
+        int custs=((Number)body.getOrDefault("customers",0)).intValue();
+        int cap=body.get("rider_capacity")==null?2:((Number)body.get("rider_capacity")).intValue();
+        Map near=(Map)body.getOrDefault("near",Map.of("lat",28.61,"lng",77.20));
+        double lat=((Number)near.getOrDefault("lat",28.61)).doubleValue();
+        double lng=((Number)near.getOrDefault("lng",77.20)).doubleValue();
+
+        List<Object> rList=new ArrayList<>(), restList=new ArrayList<>(), cList=new ArrayList<>();
+        for(int i=0;i<riders;i++){
+            AppUser u=new AppUser(UUID.randomUUID().toString(),"rider"+i,Role.RIDER,cap,
+                    lat+(Math.random()-0.5)*0.02, lng+(Math.random()-0.5)*0.02, System.currentTimeMillis(), true);
+            users.save(u);
+            rList.add(Map.of("id",u.getId(),"token",jwt.create(u.getId(),"RIDER"),"capacity",cap));
+        }
+        for(int i=0;i<rests;i++){
+            AppUser u=new AppUser(UUID.randomUUID().toString(),"rest"+i,Role.RESTAURANT,0,lat,lng,System.currentTimeMillis(),true);
+            users.save(u);
+            restList.add(Map.of("id",u.getId(),"token",jwt.create(u.getId(),"RESTAURANT")));
+        }
+        for(int i=0;i<custs;i++){
+            AppUser u=new AppUser(UUID.randomUUID().toString(),"cust"+i,Role.CUSTOMER,0,lat+0.01,lng+0.01,System.currentTimeMillis(),true);
+            users.save(u);
+            cList.add(Map.of("id",u.getId(),"token",jwt.create(u.getId(),"CUSTOMER")));
+        }
+        return Map.of("riders",rList,"restaurants",restList,"customers",cList);
+    }
+}
