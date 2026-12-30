@@ -8,8 +8,9 @@ import java.util.*;
 @RestController @RequestMapping("/api/eval")
 public class EvalController {
     private final AppUserRepository users; private final JwtUtil jwt;
+    private final OrderRepository orders;
     @Value("${app.eval-enabled:true}") private boolean enabled;
-    public EvalController(AppUserRepository u, JwtUtil j){users=u;jwt=j;}
+    public EvalController(AppUserRepository u, JwtUtil j, OrderRepository o){users=u;jwt=j;orders=o;}
 
     @PostMapping("/actors")
     public Map<String,Object> actors(@RequestBody Map<String,Object> body){
@@ -40,5 +41,16 @@ public class EvalController {
             cList.add(Map.of("id",u.getId(),"token",jwt.create(u.getId(),"CUSTOMER")));
         }
         return Map.of("riders",rList,"restaurants",restList,"customers",cList);
+    }
+
+    @PostMapping("/pay")
+    public Map<String,Object> pay(@RequestBody Map<String,Object> body){
+        if(!enabled) throw new RuntimeException("FORBIDDEN");
+        String orderId = String.valueOf(body.get("order_id"));
+        OrderEntity o = orders.findById(orderId)
+            .orElseThrow(() -> new RuntimeException("NOT_FOUND"));
+        o.setPaid(true);
+        orders.save(o);
+        return OrderController.view(o);
     }
 }
