@@ -8,9 +8,10 @@ import java.util.*;
 @RestController @RequestMapping("/api/eval")
 public class EvalController {
     private final AppUserRepository users; private final JwtUtil jwt;
-    private final OrderRepository orders;
+      private final OrderRepository orders;
+    private final OfferRepository offers;
     @Value("${app.eval-enabled:true}") private boolean enabled;
-    public EvalController(AppUserRepository u, JwtUtil j, OrderRepository o){users=u;jwt=j;orders=o;}
+      public EvalController(AppUserRepository u, JwtUtil j, OrderRepository o, OfferRepository f){users=u;jwt=j;orders=o;offers=f;}
 
     @PostMapping("/actors")
     public Map<String,Object> actors(@RequestBody Map<String,Object> body){
@@ -52,5 +53,24 @@ public class EvalController {
         o.setPaid(true);
         orders.save(o);
         return OrderController.view(o);
+    }
+        @GetMapping("/debug")
+    public Map<String,Object> debug(){
+        long now=System.currentTimeMillis();
+        List<Object> riders=new ArrayList<>();
+        for(AppUser r: users.findByRoleAndOnlineTrue(Role.RIDER)){
+            riders.add(Map.of("id",r.getId().substring(0,8),"ping_age_sec",(now-(r.getLastPingAt()==null?0:r.getLastPingAt()))/1000,"lat",String.valueOf(r.getLat()),"lng",String.valueOf(r.getLng())));
+        }
+        List<Object> ready=new ArrayList<>();
+        for(OrderEntity o: orders.findByStatus(OrderStatus.READY)){
+            List<Object> offs=new ArrayList<>();
+            for(String st: List.of("PENDING","EXPIRED","ACCEPTED")){
+                for(Offer f: offers.findByOrderIdAndStatus(o.getId(),st)){
+                    offs.add(Map.of("rider",f.getRiderId().substring(0,8),"status",st,"expires_in_sec",(f.getExpiresAt()-now)/1000));
+                }
+            }
+            ready.add(Map.of("order",o.getId().substring(0,8),"rider_id",String.valueOf(o.getRiderId()),"pickup",o.getPickupLat()+","+o.getPickupLng(),"offers",offs));
+        }
+        return Map.of("online_riders",riders,"ready_orders",ready);
     }
 }
